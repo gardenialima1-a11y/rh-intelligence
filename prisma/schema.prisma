@@ -368,8 +368,10 @@ model ProbationTracking {
   avaliador      String?
   status30       ProbationStatus @default(EM_AVALIACAO)
   status60       ProbationStatus @default(EM_AVALIACAO)
+  status85       ProbationStatus @default(EM_AVALIACAO)
   foraDoPrazo30  Boolean         @default(false)
   foraDoPrazo60  Boolean         @default(false)
+  foraDoPrazo85  Boolean         @default(false)
   notes          String?         @db.Text
   updatedAt      DateTime        @updatedAt
 }

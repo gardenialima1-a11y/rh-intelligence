@@ -30,6 +30,12 @@ const STATUS_LABEL: Record<string, string> = {
   REPROVADO: "Reprovado",
 };
 
+const CHECKPOINTS = [
+  { label: "1ª avaliação (30 dias)", status: "status30", foraDoPrazo: "foraDoPrazo30" },
+  { label: "2ª avaliação (60 dias)", status: "status60", foraDoPrazo: "foraDoPrazo60" },
+  { label: "Avaliação final (85 dias)", status: "status85", foraDoPrazo: "foraDoPrazo85" },
+] as const;
+
 interface ProbationFormDialogProps {
   employeeId: string;
   employeeName: string;
@@ -53,8 +59,10 @@ export function ProbationFormDialog({ employeeId, employeeName, managerName, def
     defaultValues: defaultValues ?? {
       status30: "EM_AVALIACAO",
       status60: "EM_AVALIACAO",
+      status85: "EM_AVALIACAO",
       foraDoPrazo30: false,
       foraDoPrazo60: false,
+      foraDoPrazo85: false,
       avaliador: managerName ?? null,
     },
   });
@@ -79,14 +87,14 @@ export function ProbationFormDialog({ employeeId, employeeName, managerName, def
           <Pencil className="h-3.5 w-3.5" /> Avaliar
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Período de experiência — {employeeName}</DialogTitle>
-          <DialogDescription>Registre o avaliador e a decisão de cada checkpoint (30 e 90 dias).</DialogDescription>
+          <DialogDescription>Registre o avaliador e a decisão de cada avaliação (30, 60 e 85 dias). A de 85 dias é a decisão final.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
+        <form onSubmit={handleSubmit(onSubmit)} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5 sm:col-span-3">
             <Label htmlFor="avaliador">Avaliador</Label>
             <Input id="avaliador" placeholder="Nome de quem está avaliando" {...register("avaliador")} />
             <p className="text-[11px] text-muted-foreground">
@@ -94,71 +102,45 @@ export function ProbationFormDialog({ employeeId, employeeName, managerName, def
             </p>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Checkpoint 30 dias</Label>
-            <Controller
-              control={control}
-              name="status30"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {PROBATION_STATUS_OPTIONS.map((s) => (
-                      <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            <Controller
-              control={control}
-              name="foraDoPrazo30"
-              render={({ field }) => (
-                <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-                  <Checkbox checked={field.value ?? false} onCheckedChange={(v) => field.onChange(v === true)} />
-                  Avaliação chegou fora do prazo
-                </label>
-              )}
-            />
-          </div>
+          {CHECKPOINTS.map((cp) => (
+            <div key={cp.status} className="flex flex-col gap-1.5">
+              <Label>{cp.label}</Label>
+              <Controller
+                control={control}
+                name={cp.status}
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {PROBATION_STATUS_OPTIONS.map((s) => (
+                        <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <Controller
+                control={control}
+                name={cp.foraDoPrazo}
+                render={({ field }) => (
+                  <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+                    <Checkbox checked={field.value ?? false} onCheckedChange={(v) => field.onChange(v === true)} />
+                    Avaliação chegou fora do prazo
+                  </label>
+                )}
+              />
+            </div>
+          ))}
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Checkpoint final (90 dias)</Label>
-            <Controller
-              control={control}
-              name="status60"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {PROBATION_STATUS_OPTIONS.map((s) => (
-                      <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            <Controller
-              control={control}
-              name="foraDoPrazo60"
-              render={({ field }) => (
-                <label className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
-                  <Checkbox checked={field.value ?? false} onCheckedChange={(v) => field.onChange(v === true)} />
-                  Avaliação chegou fora do prazo
-                </label>
-              )}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <div className="flex flex-col gap-1.5 sm:col-span-3">
             <Label htmlFor="notes">Observações</Label>
             <Textarea id="notes" rows={4} placeholder="Feedback, pontos de atenção..." {...register("notes")} />
           </div>
 
           {errors.avaliador && <p className="text-xs text-danger">{errors.avaliador.message}</p>}
-          {serverError && <p className="sm:col-span-2 text-sm text-danger">{serverError}</p>}
+          {serverError && <p className="sm:col-span-3 text-sm text-danger">{serverError}</p>}
 
-          <DialogFooter className="sm:col-span-2">
+          <DialogFooter className="sm:col-span-3">
             <DialogClose asChild>
               <Button type="button" variant="outline">Cancelar</Button>
             </DialogClose>

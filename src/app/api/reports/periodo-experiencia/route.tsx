@@ -22,10 +22,15 @@ export async function GET() {
     costCenter: c.costCenter?.name ?? "—",
     manager: c.manager?.name ?? "—",
     admissionDate: c.admissionDate,
+    checkpoint1: c.dates.checkpoint1,
     checkpoint2: c.dates.checkpoint2,
-    diasRestantes: c.diasRestantes,
-    alerta: c.alerta,
+    checkpoint3: c.dates.checkpoint3,
+    status30: c.status30,
     status60: c.status60,
+    status85: c.status85,
+    alerta: c.alerta,
+    proximoCheckpoint: c.proximoCheckpoint,
+    diasProximoCheckpoint: c.diasProximoCheckpoint,
   }));
 
   const buffer = await renderToBuffer(<ProbationReportDocument rows={rows} logoDataUrl={logoDataUrl} />);

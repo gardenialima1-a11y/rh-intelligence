@@ -8,17 +8,22 @@ interface ProbationReportRow {
   costCenter: string;
   manager: string;
   admissionDate: Date;
+  checkpoint1: Date;
   checkpoint2: Date;
-  diasRestantes: number;
-  alerta: boolean;
+  checkpoint3: Date;
+  status30: string;
   status60: string;
+  status85: string;
+  alerta: boolean;
+  proximoCheckpoint: number | null;
+  diasProximoCheckpoint: number | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
   EM_AVALIACAO: "Em avaliação",
   APROVADO: "Aprovado",
   REPROVADO: "Reprovado",
-  PRAZO_EXPIRADO_NAO_AVALIADO: "Prazo expirado — não avaliado",
+  PRAZO_EXPIRADO_NAO_AVALIADO: "Expirado — não avaliado",
 };
 
 const styles = StyleSheet.create({
@@ -50,14 +55,15 @@ const styles = StyleSheet.create({
   },
   tableRowAlert: { backgroundColor: "#FBF0DD" },
   cell: { fontSize: 7.5, color: "#1F2937" },
-  colName: { width: "18%" },
-  colReg: { width: "9%" },
-  colPos: { width: "15%" },
-  colSector: { width: "13%" },
-  colManager: { width: "13%" },
-  colAdm: { width: "9%" },
-  colCheckpoint: { width: "9%" },
-  colStatus: { width: "14%" },
+  colName: { width: "15%" },
+  colReg: { width: "6%" },
+  colPos: { width: "11%" },
+  colSector: { width: "10%" },
+  colManager: { width: "10%" },
+  colAdm: { width: "7%" },
+  colCheckpoint: { width: "11%" },
+  colPrazo: { width: "8%" },
+  subDate: { fontSize: 6.5, color: "#6B7280" },
   footer: { marginTop: 16, fontSize: 7.5, color: "#6B7280" },
 });
 
@@ -73,7 +79,7 @@ export function ProbationReportDocument({
   logoDataUrl: string | null;
 }) {
   const emAlerta = rows.filter((r) => r.alerta).length;
-  const reprovados = rows.filter((r) => r.status60 === "REPROVADO").length;
+  const reprovados = rows.filter((r) => r.status30 === "REPROVADO" || r.status60 === "REPROVADO" || r.status85 === "REPROVADO").length;
 
   return (
     <Document title="Relatório de Período de Experiência">
@@ -86,7 +92,7 @@ export function ProbationReportDocument({
             <Text style={styles.summaryValue}>{rows.length}</Text>
           </View>
           <View style={styles.summaryBox}>
-            <Text style={styles.summaryLabel}>PRAZO VENCENDO (10 DIAS OU MENOS)</Text>
+            <Text style={styles.summaryLabel}>AVALIAÇÃO VENCENDO (10 DIAS OU MENOS)</Text>
             <Text style={styles.summaryValue}>{emAlerta}</Text>
           </View>
           <View style={styles.summaryBox}>
@@ -103,8 +109,10 @@ export function ProbationReportDocument({
             <Text style={[styles.tableHeaderCell, styles.colSector]}>Setor</Text>
             <Text style={[styles.tableHeaderCell, styles.colManager]}>Gestor</Text>
             <Text style={[styles.tableHeaderCell, styles.colAdm]}>Admissão</Text>
-            <Text style={[styles.tableHeaderCell, styles.colCheckpoint]}>Checkpoint 90d</Text>
-            <Text style={[styles.tableHeaderCell, styles.colStatus]}>Situação</Text>
+            <Text style={[styles.tableHeaderCell, styles.colCheckpoint]}>Avaliação 30d</Text>
+            <Text style={[styles.tableHeaderCell, styles.colCheckpoint]}>Avaliação 60d</Text>
+            <Text style={[styles.tableHeaderCell, styles.colCheckpoint]}>Avaliação final 85d</Text>
+            <Text style={[styles.tableHeaderCell, styles.colPrazo]}>Prazo</Text>
           </View>
           {rows.map((r, i) => (
             <View key={i} style={[styles.tableRow, r.alerta ? styles.tableRowAlert : {}]}>
@@ -114,18 +122,28 @@ export function ProbationReportDocument({
               <Text style={[styles.cell, styles.colSector]}>{r.costCenter}</Text>
               <Text style={[styles.cell, styles.colManager]}>{r.manager}</Text>
               <Text style={[styles.cell, styles.colAdm]}>{formatDate(r.admissionDate)}</Text>
-              <Text style={[styles.cell, styles.colCheckpoint]}>{formatDate(r.checkpoint2)}</Text>
-              <Text style={[styles.cell, styles.colStatus]}>
-                {r.alerta ? `Faltam ${r.diasRestantes} dia(s) — ` : ""}
-                {STATUS_LABEL[r.status60] ?? r.status60}
+              {[
+                { date: r.checkpoint1, status: r.status30 },
+                { date: r.checkpoint2, status: r.status60 },
+                { date: r.checkpoint3, status: r.status85 },
+              ].map((cp, j) => (
+                <View key={j} style={styles.colCheckpoint}>
+                  <Text style={styles.subDate}>{formatDate(cp.date)}</Text>
+                  <Text style={styles.cell}>{STATUS_LABEL[cp.status] ?? cp.status}</Text>
+                </View>
+              ))}
+              <Text style={[styles.cell, styles.colPrazo]}>
+                {r.alerta && r.proximoCheckpoint !== null
+                  ? `${r.proximoCheckpoint}d: faltam ${r.diasProximoCheckpoint} dia(s)`
+                  : "—"}
               </Text>
             </View>
           ))}
         </View>
 
         <Text style={styles.footer}>
-          Linhas destacadas: faltam 10 dias ou menos para o fim do período de experiência (90 dias) e a avaliação
-          final ainda não foi registrada.
+          Avaliações aos 30, 60 e 85 dias da admissão (a de 85 dias é a decisão final). Linhas destacadas: faltam 10
+          dias ou menos para uma avaliação que ainda não foi registrada.
         </Text>
       </Page>
     </Document>
