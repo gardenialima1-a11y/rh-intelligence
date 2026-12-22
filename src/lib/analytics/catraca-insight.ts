@@ -45,8 +45,8 @@ export function buildCatracaAttentionPoints({ criticalEmployees, ranking, byUnit
       severity: "warning",
       text:
         piorou === 1
-          ? "1 colaborador piorou o tempo fora do posto entre o início e o fim do período."
-          : `${piorou} colaboradores pioraram o tempo fora do posto entre o início e o fim do período.`,
+          ? "1 colaborador piorou o tempo fora do posto entre o primeiro e o último dia do histórico."
+          : `${piorou} colaboradores pioraram o tempo fora do posto entre o primeiro e o último dia do histórico.`,
     });
   }
 

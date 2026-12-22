@@ -2,9 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { resolvePeriod } from "@/services/period";
 import { fortalezaHour } from "@/lib/analytics/turnstile-timezone";
 import { fetchCandidateTurnstileEvents } from "@/services/catraca-eventos";
-import { pairTurnstileGaps, pairTurnstileGapsDetailed } from "@/lib/analytics/turnstile";
+import { pairTurnstileGaps, pairTurnstileGapsDetailed, type OccurrenceKind } from "@/lib/analytics/turnstile";
 import { buildCatracaAttentionPoints, type AttentionPoint } from "@/lib/analytics/catraca-insight";
-import { getCatracaHistorico } from "@/services/catraca-historico";
 import type { ExecutiveFilters } from "@/services/dashboard-executivo";
 
 const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -51,6 +50,23 @@ export interface CatracaReportEmployeeRow {
   occurrences: number;
 }
 
+export interface CatracaReportKindSummary {
+  occurrences: number;
+  minutes: number;
+  avgMinutes: number;
+  employees: number;
+}
+
+/** Uma linha por ocorrência contada, para o leitor conferir a conta. */
+export interface CatracaReportOccurrenceRow {
+  name: string;
+  kind: OccurrenceKind;
+  entrada: Date;
+  saida: Date;
+  rawMinutes: number;
+  minutesOut: number;
+}
+
 export interface CatracaReportData {
   periodStart: Date;
   periodEnd: Date;
@@ -62,6 +78,9 @@ export interface CatracaReportData {
   monthlyTrend: CatracaReportMonthRow[];
   criticalRanking: CatracaReportEmployeeRow[];
   ranking: CatracaReportEmployeeRow[];
+  lunch: CatracaReportKindSummary;
+  other: CatracaReportKindSummary;
+  occurrences: CatracaReportOccurrenceRow[];
 }
 
 /**
@@ -211,13 +230,36 @@ export async function getCatracaReportData(filters: ExecutiveFilters): Promise<C
   }
   const byUnit = Array.from(byUnitMap.entries()).map(([name, value]) => ({ name, value: Math.round(value) }));
 
-  const historico = await getCatracaHistorico();
+  // O comparativo "melhorou/piorou" usa TODO o histórico, não o período do
+  // relatório — por isso não entra no PDF.
   const attentionPoints = buildCatracaAttentionPoints({
     criticalEmployees,
     ranking: allRows.slice(0, 15).map((r) => ({ name: r.name, value: r.minutesOut })),
     byUnit,
-    historico,
+    historico: { dates: [], rows: [] },
   });
+
+  const summarize = (kind: OccurrenceKind) => {
+    const rows = detailed.filter((d) => d.kind === kind);
+    const minutes = rows.reduce((acc, d) => acc + d.minutesOut, 0);
+    return {
+      occurrences: rows.length,
+      minutes,
+      avgMinutes: rows.length > 0 ? Math.round(minutes / rows.length) : 0,
+      employees: new Set(rows.map((d) => d.employeeId)).size,
+    };
+  };
+
+  const occurrences: CatracaReportOccurrenceRow[] = detailed
+    .map((d) => ({
+      name: employeeInfo.get(d.employeeId)?.name ?? "—",
+      kind: d.kind,
+      entrada: d.entrada,
+      saida: d.saida,
+      rawMinutes: Math.round((d.saida.getTime() - d.entrada.getTime()) / 60000),
+      minutesOut: d.minutesOut,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.entrada.getTime() - b.entrada.getTime());
 
   return {
     periodStart: range.start,
@@ -237,5 +279,8 @@ export async function getCatracaReportData(filters: ExecutiveFilters): Promise<C
     monthlyTrend,
     criticalRanking,
     ranking: allRows.slice(0, 15),
+    lunch: summarize("almoco"),
+    other: summarize("outros"),
+    occurrences,
   };
 }

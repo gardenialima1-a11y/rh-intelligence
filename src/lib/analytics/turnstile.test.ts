@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pairTurnstileGaps, pairTurnstileGapsDetailed } from "@/lib/analytics/turnstile";
+import { explainDayPairs, pairTurnstileGaps, pairTurnstileGapsDetailed } from "@/lib/analytics/turnstile";
 import { fortalezaHour } from "@/lib/analytics/turnstile-timezone";
 
 // Lembrete do sentido da catraca (ver comentário grande em turnstile.ts):
@@ -105,8 +105,8 @@ describe("pairTurnstileGapsDetailed", () => {
 });
 
 describe("horário de Fortaleza (independe do relógio do servidor)", () => {
-  it("ignora almoço longo com volta às 12h30", () => {
-    const events = [ev("A", "2026-06-01T11:00:00", "ENTRADA"), ev("A", "2026-06-01T12:30:00", "SAIDA")];
+  it("reconhece o almoço pelo relógio de Fortaleza (75min está na tolerância)", () => {
+    const events = [ev("A", "2026-06-01T11:30:00", "ENTRADA"), ev("A", "2026-06-01T12:45:00", "SAIDA")];
     expect(pairTurnstileGaps(events).has("A")).toBe(false);
   });
 
@@ -120,5 +120,29 @@ describe("horário de Fortaleza (independe do relógio do servidor)", () => {
     const details = pairTurnstileGapsDetailed(events);
     expect(details).toHaveLength(1);
     expect(details[0].date.toISOString().slice(0, 10)).toBe("2026-06-01");
+  });
+});
+
+describe("almoço de 1h12 (conta pela duração, não pela hora da volta)", () => {
+  const lunch = (out: string, back: string) =>
+    pairTurnstileGaps([ev("L", `2026-12-01T${out}:00`, "ENTRADA"), ev("L", `2026-12-01T${back}:00`, "SAIDA")]).get("L");
+
+  it("não conta as duas turmas no horário certo", () => {
+    expect(lunch("11:00", "12:12")).toBeUndefined();
+    expect(lunch("11:30", "12:42")).toBeUndefined();
+  });
+  it("tolera 5 minutos e conta tudo acima de 72 a partir daí", () => {
+    expect(lunch("11:36", "12:53")).toBeUndefined(); // 77min
+    expect(lunch("11:36", "12:54")).toMatchObject({ minutesOut: 6, lunchMinutes: 6, lunchOccurrences: 1 }); // 78min
+  });
+  it("conta almoço longo mesmo com volta antes das 12h42", () => {
+    expect(lunch("11:00", "12:40")?.minutesOut).toBe(28);
+  });
+  it("separa pausas longas de outros horários", () => {
+    expect(lunch("08:00", "09:30")).toMatchObject({ minutesOut: 30, lunchMinutes: 0 });
+  });
+  it("mantém a consulta do dia igual ao total", () => {
+    const pairs = explainDayPairs([ev("L", "2026-12-01T11:36:00", "ENTRADA"), ev("L", "2026-12-01T12:54:00", "SAIDA")]);
+    expect(pairs[0]).toMatchObject({ rawMinutes: 78, countedMinutes: 6, status: "contado" });
   });
 });

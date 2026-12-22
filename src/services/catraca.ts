@@ -12,6 +12,8 @@ interface EmployeeMinutes {
   secondarySector: string | null;
   minutesOut: number;
   occurrences: number;
+  lunchMinutes: number;
+  otherMinutes: number;
 }
 
 // `cache` faz os cinco indicadores da tela (KPIs, ranking, unidade, setor e
@@ -41,7 +43,7 @@ const computeTimeOutside = cache(async (filters: ExecutiveFilters): Promise<Empl
   const totals = pairTurnstileGaps(events);
 
   const results: EmployeeMinutes[] = [];
-  for (const [employeeId, { minutesOut, occurrences }] of totals) {
+  for (const [employeeId, { minutesOut, occurrences, lunchMinutes }] of totals) {
     const info = employeeInfo.get(employeeId);
     if (!info) continue;
     results.push({
@@ -51,6 +53,8 @@ const computeTimeOutside = cache(async (filters: ExecutiveFilters): Promise<Empl
       secondarySector: info.secondarySector,
       minutesOut: Math.round(minutesOut),
       occurrences,
+      lunchMinutes: Math.round(lunchMinutes),
+      otherMinutes: Math.round(minutesOut - lunchMinutes),
     });
   }
 
@@ -66,6 +70,8 @@ export async function getCatracaKpis(filters: ExecutiveFilters) {
   return {
     totalMinutes,
     totalHours: totalMinutes / 60,
+    lunchHours: data.reduce((acc, d) => acc + d.lunchMinutes, 0) / 60,
+    otherHours: data.reduce((acc, d) => acc + d.otherMinutes, 0) / 60,
     totalOccurrences,
     avgMinutesPerEmployee,
     criticalEmployees: data.filter((d) => d.minutesOut > 120).length,

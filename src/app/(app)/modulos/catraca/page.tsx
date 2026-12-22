@@ -48,9 +48,9 @@ export default async function CatracaPage({
   const executive = (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <KpiCard label="Tempo total fora do posto" value={`${kpis.totalHours.toFixed(0)} h`} icon={Clock3} accent="gold" tooltip={"Soma de todos os minutos que os colaboradores ficaram fora do posto entre entradas e saídas registradas na catraca no período, convertida em horas."} />
-        <KpiCard label="Ocorrências" value={formatNumber(kpis.totalOccurrences)} icon={ListChecks} accent="navy" tooltip={"Total de saídas registradas pela catraca (cada entrada/saída identificada conta como uma ocorrência) no período."} />
-        <KpiCard label="Média por colaborador" value={`${kpis.avgMinutesPerEmployee.toFixed(0)} min`} icon={ScanFace} accent="gold" tooltip={"Tempo total fora do posto (em minutos) dividido pelo número de colaboradores com ao menos um registro de catraca no período."} />
+        <KpiCard label="Atraso na volta do almoço" value={`${kpis.lunchHours.toFixed(1)} h`} icon={Clock3} accent="gold" tooltip={"Pausas iniciadas entre 10h30 e 12h42. O almoço dura 1h12; com até 5 min de atraso não conta, acima disso conta tudo o que passou de 1h12."} />
+        <KpiCard label="Fora do posto em outros horários" value={`${kpis.otherHours.toFixed(1)} h`} icon={ScanFace} accent="navy" tooltip={"Pausas fora do almoço com mais de 70 min, descontando 60 min."} />
+        <KpiCard label="Ocorrências" value={formatNumber(kpis.totalOccurrences)} icon={ListChecks} accent="navy" tooltip={"Total de atrasos na volta do almoço e pausas longas em outros horários no período."} />
         <KpiCard label="Colaboradores críticos" value={formatNumber(kpis.criticalEmployees)} icon={AlertOctagon} accent="danger" tooltip={"Colaboradores cujo total de minutos fora do posto no período passou de 120 minutos."} />
       </div>
       <AttentionPointsCard points={attentionPoints} />
@@ -107,7 +107,9 @@ export default async function CatracaPage({
                 <TableHead>Colaborador</TableHead>
                 <TableHead>Unidade</TableHead>
                 <TableHead>Ocorrências</TableHead>
-                <TableHead>Minutos fora do posto</TableHead>
+                <TableHead>Atraso no almoço</TableHead>
+                <TableHead>Outros horários</TableHead>
+                <TableHead>Total</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
@@ -117,6 +119,8 @@ export default async function CatracaPage({
                   <TableCell>{d.name}</TableCell>
                   <TableCell>{d.unit}</TableCell>
                   <TableCell>{d.occurrences}</TableCell>
+                  <TableCell>{d.lunchMinutes} min</TableCell>
+                  <TableCell>{d.otherMinutes} min</TableCell>
                   <TableCell>{d.minutesOut} min</TableCell>
                   <TableCell>
                     {d.minutesOut > 120 ? <Badge variant="danger">Crítico</Badge> : <Badge variant="outline">Normal</Badge>}

@@ -6,15 +6,20 @@ export interface TurnstileEventLike {
   direction: string;
 }
 
-// Almoço: qualquer volta ("Saída" — reentrada na fábrica) dentro dessa janela
-// não conta como tempo fora do posto, seja qual for a duração. Horário de Fortaleza.
+/** Duração do almoço na Gosto Mineiro: 1h12 (turmas 11h00–12h12 e 11h30–12h42). */
+export const LUNCH_DURATION_MIN = 72;
+/** Atraso de até 5min na volta do almoço não vira ocorrência. */
+export const LUNCH_TOLERANCE_MIN = 5;
+// Pausa que COMEÇA nesta faixa é tratada como almoço (horário de Fortaleza).
+const LUNCH_DEPARTURE_START_MIN = 10 * 60 + 30; // 10:30
 const LUNCH_START_MIN = 11 * 60; // 11:00
 const LUNCH_END_MIN = 12 * 60 + 42; // 12:42
 
-function isReturnDuringLunch(d: Date): boolean {
-  const m = fortalezaMinutesOfDay(d);
-  return m >= LUNCH_START_MIN && m <= LUNCH_END_MIN;
-}
+// Demais pausas: só conta o que passar de 70min, descontando 60min.
+const OTHER_THRESHOLD_MIN = 70;
+const OTHER_DISCOUNT_MIN = 60;
+
+export type OccurrenceKind = "almoco" | "outros";
 
 /**
  * IMPORTANTE — sentido da catraca desta empresa (confirmado pela cliente):
@@ -24,39 +29,49 @@ function isReturnDuringLunch(d: Date): boolean {
  * Ou seja, o tempo fora do posto é o intervalo "Entrada" (saiu) → "Saída"
  * (voltou) — o contrário do que os nomes sugerem à primeira vista.
  *
- * Regras aplicadas:
- * - Só pares Entrada → Saída no MESMO DIA contam.
- * - Se a "Saída" (volta) cair na janela de almoço (11h00–12h42), o par
- *   inteiro é ignorado — não entra no cálculo, mesmo que a pausa tenha
- *   durado mais que o normal.
- * - Fora da janela de almoço, só conta o que passar de 70min, descontando
- *   60min de tolerância (mesma regra de antes para pausas fora do horário
- *   de almoço).
- * - A primeira "Saída" do dia (chegada) nunca fecha um par sozinha — não
- *   tem "Entrada" antes dela no mesmo dia, então fica de fora naturalmente.
+ * Regras aplicadas (só pares Entrada → Saída no MESMO DIA):
+ * - ALMOÇO: saiu entre 10h30 e 12h42. O almoço dura 72min; o que importa é a
+ *   DURAÇÃO, não a hora da volta. Até 77min (72 + 5 de tolerância) não conta;
+ *   acima disso, conta tudo o que passou de 72min.
+ * - OUTROS HORÁRIOS: só conta acima de 70min, descontando 60min. Pausa que
+ *   começou antes das 10h30 e terminou dentro do almoço continua ignorada
+ *   (normalmente é batida faltando no meio).
+ * - A primeira "Saída" do dia (chegada) nunca fecha um par sozinha.
  */
+function classifyPair(entrada: Date, saida: Date): { kind: OccurrenceKind; minutesOut: number; ignoredAsLunch: boolean } {
+  const diffMin = (saida.getTime() - entrada.getTime()) / 60000;
+  const left = fortalezaMinutesOfDay(entrada);
+  const back = fortalezaMinutesOfDay(saida);
+
+  if (left >= LUNCH_DEPARTURE_START_MIN && left <= LUNCH_END_MIN) {
+    const late = diffMin - LUNCH_DURATION_MIN;
+    return { kind: "almoco", minutesOut: late > LUNCH_TOLERANCE_MIN ? late : 0, ignoredAsLunch: true };
+  }
+  if (back >= LUNCH_START_MIN && back <= LUNCH_END_MIN) return { kind: "outros", minutesOut: 0, ignoredAsLunch: true };
+  return { kind: "outros", minutesOut: diffMin > OTHER_THRESHOLD_MIN ? diffMin - OTHER_DISCOUNT_MIN : 0, ignoredAsLunch: false };
+}
+
 export interface DailyMinutesOut {
   employeeId: string;
   date: Date;
   minutesOut: number;
 }
 
-function computeDayMinutesOut(sorted: TurnstileEventLike[]): { minutesOut: number; occurrences: number } {
-  let minutesOut = 0;
-  let occurrences = 0;
+function computeDayMinutesOut(sorted: TurnstileEventLike[]): { minutesOut: number; occurrences: number; lunchMinutes: number; lunchOccurrences: number } {
+  const day = { minutesOut: 0, occurrences: 0, lunchMinutes: 0, lunchOccurrences: 0 };
   for (let i = 0; i < sorted.length - 1; i++) {
     if (sorted[i].direction === "ENTRADA" && sorted[i + 1].direction === "SAIDA") {
-      const returnEvent = sorted[i + 1];
-      if (isReturnDuringLunch(returnEvent.timestamp)) continue;
-
-      const diffMin = (returnEvent.timestamp.getTime() - sorted[i].timestamp.getTime()) / 60000;
-      if (diffMin > 70) {
-        minutesOut += diffMin - 60;
-        occurrences += 1;
+      const { kind, minutesOut } = classifyPair(sorted[i].timestamp, sorted[i + 1].timestamp);
+      if (minutesOut <= 0) continue;
+      day.minutesOut += minutesOut;
+      day.occurrences += 1;
+      if (kind === "almoco") {
+        day.lunchMinutes += minutesOut;
+        day.lunchOccurrences += 1;
       }
     }
   }
-  return { minutesOut, occurrences };
+  return day;
 }
 
 /**
@@ -98,8 +113,8 @@ export interface PairExplanation {
 
 /**
  * Mesma lógica de computeDayMinutesOut, mas devolve o passo a passo de cada
- * par Entrada→Saída (contado, ignorado por almoço, abaixo do limite de
- * 70min, ou evento avulso sem par) — usado pra investigar um dia específico
+ * par Entrada→Saída (contado, almoço no tempo certo, abaixo do
+ * limite, ou evento avulso sem par) — usado pra investigar um dia específico
  * de um colaborador quando o número parecer estranho.
  */
 export function explainDayPairs(events: TurnstileEventLike[]): PairExplanation[] {
@@ -115,13 +130,14 @@ export function explainDayPairs(events: TurnstileEventLike[]): PairExplanation[]
       const saida = sorted[i + 1].timestamp;
       const diffMin = (saida.getTime() - entrada.getTime()) / 60000;
 
-      if (isReturnDuringLunch(saida)) {
-        explanations.push({ entrada, saida, rawMinutes: Math.round(diffMin), countedMinutes: 0, status: "almoco_ignorado" });
-      } else if (diffMin > 70) {
-        explanations.push({ entrada, saida, rawMinutes: Math.round(diffMin), countedMinutes: Math.round(diffMin - 60), status: "contado" });
-      } else {
-        explanations.push({ entrada, saida, rawMinutes: Math.round(diffMin), countedMinutes: 0, status: "abaixo_do_limite" });
-      }
+      const { minutesOut, ignoredAsLunch } = classifyPair(entrada, saida);
+      explanations.push({
+        entrada,
+        saida,
+        rawMinutes: Math.round(diffMin),
+        countedMinutes: Math.round(minutesOut),
+        status: minutesOut > 0 ? "contado" : ignoredAsLunch && diffMin > 30 ? "almoco_ignorado" : "abaixo_do_limite",
+      });
     }
   }
 
@@ -141,7 +157,7 @@ export function explainDayPairs(events: TurnstileEventLike[]): PairExplanation[]
   return explanations.sort((a, b) => (a.entrada ?? a.saida ?? new Date(0)).getTime() - (b.entrada ?? b.saida ?? new Date(0)).getTime());
 }
 
-export function pairTurnstileGaps(events: TurnstileEventLike[]): Map<string, { minutesOut: number; occurrences: number }> {
+export function pairTurnstileGaps(events: TurnstileEventLike[]): Map<string, { minutesOut: number; occurrences: number; lunchMinutes: number; lunchOccurrences: number }> {
   const byEmployeeDay = new Map<string, TurnstileEventLike[]>();
   for (const ev of events) {
     const key = `${ev.employeeId}__${fortalezaDayKey(ev.timestamp)}`;
@@ -150,17 +166,19 @@ export function pairTurnstileGaps(events: TurnstileEventLike[]): Map<string, { m
     byEmployeeDay.set(key, list);
   }
 
-  const totals = new Map<string, { minutesOut: number; occurrences: number }>();
+  const totals = new Map<string, { minutesOut: number; occurrences: number; lunchMinutes: number; lunchOccurrences: number }>();
   for (const [key, list] of byEmployeeDay) {
     const employeeId = key.split("__")[0];
     const sorted = [...list].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
 
-    const { minutesOut, occurrences } = computeDayMinutesOut(sorted);
+    const { minutesOut, occurrences, lunchMinutes, lunchOccurrences } = computeDayMinutesOut(sorted);
 
     if (minutesOut > 0) {
-      const cur = totals.get(employeeId) ?? { minutesOut: 0, occurrences: 0 };
+      const cur = totals.get(employeeId) ?? { minutesOut: 0, occurrences: 0, lunchMinutes: 0, lunchOccurrences: 0 };
       cur.minutesOut += minutesOut;
       cur.occurrences += occurrences;
+      cur.lunchMinutes += lunchMinutes;
+      cur.lunchOccurrences += lunchOccurrences;
       totals.set(employeeId, cur);
     }
   }
@@ -177,12 +195,14 @@ export interface CountedPairDetail {
   /** Horário em que o colaborador voltou ao posto. */
   saida: Date;
   minutesOut: number;
+  /** Atraso na volta do almoço ou pausa longa em outro horário. */
+  kind: OccurrenceKind;
 }
 
 /**
  * Mesma regra de pareamento de pairTurnstileGaps/pairTurnstileGapsByDay, mas
  * devolve uma linha por ocorrência efetivamente contada (par Entrada→Saída
- * válido, fora da janela de almoço, acima do limiar de 70min) em vez de só o
+ * válido, acima do limite da sua categoria) em vez de só o
  * total agregado — usado para localizar EM QUE HORÁRIO do dia e EM QUE MÊS
  * essas ocorrências se concentram (ex.: relatório gerencial da Catraca).
  */
@@ -204,16 +224,15 @@ export function pairTurnstileGapsDetailed(events: TurnstileEventLike[]): Counted
       if (sorted[i].direction === "ENTRADA" && sorted[i + 1].direction === "SAIDA") {
         const entrada = sorted[i].timestamp;
         const saida = sorted[i + 1].timestamp;
-        if (isReturnDuringLunch(saida)) continue;
-
-        const diffMin = (saida.getTime() - entrada.getTime()) / 60000;
-        if (diffMin > 70) {
+        const { kind, minutesOut } = classifyPair(entrada, saida);
+        if (minutesOut > 0) {
           details.push({
             employeeId,
             date: fortalezaCalendarDate(entrada),
             entrada,
             saida,
-            minutesOut: Math.round(diffMin - 60),
+            minutesOut: Math.round(minutesOut),
+            kind,
           });
         }
       }

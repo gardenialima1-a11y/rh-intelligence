@@ -62,6 +62,9 @@ function formatDate(d: Date): string {
   return new Intl.DateTimeFormat("pt-BR").format(d);
 }
 
+const TIME_FMT = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
+const DAY_FMT = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" });
+
 function formatMinutes(min: number): string {
   const h = Math.floor(min / 60);
   const m = Math.round(min % 60);
@@ -87,7 +90,7 @@ function Bar({ label, value, valueLabel, max, color = "navy" }: { label: string;
 const ATTENTION_COLOR: Record<string, string> = { danger: DANGER, warning: WARNING, info: MUTED };
 
 export function CatracaReportDocument({ data, logoDataUrl }: { data: CatracaReportData; logoDataUrl: string | null }) {
-  const { kpis, attentionPoints, hourly, peakHour, byArea, monthlyTrend, criticalRanking, ranking } = data;
+  const { kpis, attentionPoints, hourly, peakHour, byArea, monthlyTrend, criticalRanking, ranking, lunch, other, occurrences } = data;
 
   const maxHourOcc = Math.max(1, ...hourly.map((h) => h.occurrences));
   const maxAreaMinutes = Math.max(1, ...byArea.map((a) => a.minutes));
@@ -99,25 +102,28 @@ export function CatracaReportDocument({ data, logoDataUrl }: { data: CatracaRepo
         <ReportHeader title="Catraca — Relatório Gerencial" logoDataUrl={logoDataUrl} />
         <Text style={styles.periodNote}>
           Período: {formatDate(data.periodStart)} a {formatDate(data.periodEnd)} · {kpis.monitoredEmployees} colaboradores com
-          registro de catraca no período · tempo fora do posto considera 60min de tolerância e ignora retornos na janela de
-          almoço (11h00–12h42)
+          ocorrência no período · almoço de 1h12, com 5min de tolerância
         </Text>
 
         <View style={styles.tileRow}>
           <View style={styles.tile}>
-            <Text style={styles.tileLabel}>TEMPO TOTAL FORA DO POSTO</Text>
-            <Text style={styles.tileValue}>{kpis.totalHours.toFixed(0)}h</Text>
-            <Text style={styles.tileSub}>além da tolerância de 60min</Text>
+            <Text style={styles.tileLabel}>ATRASO NA VOLTA DO ALMOÇO</Text>
+            <Text style={styles.tileValue}>{formatMinutes(lunch.minutes)}</Text>
+            <Text style={styles.tileSub}>
+              {lunch.occurrences} ocorr. · {lunch.employees} colab. · média {lunch.avgMinutes}min
+            </Text>
           </View>
           <View style={styles.tile}>
-            <Text style={styles.tileLabel}>OCORRÊNCIAS</Text>
-            <Text style={styles.tileValue}>{kpis.totalOccurrences}</Text>
-            <Text style={styles.tileSub}>pausas acima do permitido</Text>
+            <Text style={styles.tileLabel}>FORA DO POSTO EM OUTROS HORÁRIOS</Text>
+            <Text style={styles.tileValue}>{formatMinutes(other.minutes)}</Text>
+            <Text style={styles.tileSub}>
+              {other.occurrences} ocorr. · {other.employees} colab. · média {other.avgMinutes}min
+            </Text>
           </View>
           <View style={styles.tile}>
             <Text style={styles.tileLabel}>MÉDIA POR COLABORADOR</Text>
             <Text style={styles.tileValue}>{kpis.avgMinutesPerEmployee}min</Text>
-            <Text style={styles.tileSub}>entre os monitorados no período</Text>
+            <Text style={styles.tileSub}>entre quem teve ocorrência</Text>
           </View>
           <View style={styles.tile}>
             <Text style={styles.tileLabel}>COLABORADORES CRÍTICOS</Text>
@@ -136,19 +142,19 @@ export function CatracaReportDocument({ data, logoDataUrl }: { data: CatracaRepo
           ))}
         </View>
 
-        {peakHour && (
+        {kpis.totalOccurrences > 0 && (
           <View style={styles.headlineBox}>
             <Text style={styles.headlineText}>
-              <Text style={{ fontWeight: 700 }}>Horário de maior concentração: {peakHour.hour}h–{peakHour.hour + 1}h.</Text>{" "}
-              {peakHour.pct}% de todas as ocorrências de tempo excedente fora do posto no período acontecem quando o
-              colaborador sai do posto por volta desse horário — vale confirmar com a liderança se é um problema de duração
-              real da pausa nesse horário antes de qualquer ação disciplinar individual.
+              <Text style={{ fontWeight: 700 }}>Como ler: </Text>
+              {lunch.occurrences} de {kpis.totalOccurrences} ocorrências são atraso na volta do almoço, com excesso médio de{" "}
+              {lunch.avgMinutes}min além de 1h12. Pausas longas fora do almoço: {other.occurrences}.
+              Confirme com a liderança e com o ponto oficial antes de qualquer ação individual.
             </Text>
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>Horário em que o tempo fora do posto acontece</Text>
-        <Text style={styles.sectionSub}>Hora de saída do posto nas ocorrências contadas (Entrada → Saída válida)</Text>
+        <Text style={styles.sectionTitle}>Hora em que o colaborador saiu do posto</Text>
+        <Text style={styles.sectionSub}>Saídas das 11h e 12h são, em regra, almoço</Text>
         {hourly.length === 0 ? (
           <Text style={[styles.cell, { marginBottom: 14 }]}>Sem ocorrências no período.</Text>
         ) : (
@@ -166,7 +172,7 @@ export function CatracaReportDocument({ data, logoDataUrl }: { data: CatracaRepo
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>Tempo fora do posto por setor</Text>
+        <Text style={styles.sectionTitle}>Tempo excedente por setor (almoço + outros horários)</Text>
         {byArea.length === 0 ? (
           <Text style={[styles.cell, { marginBottom: 14 }]}>Sem ocorrências no período.</Text>
         ) : (
@@ -255,12 +261,36 @@ export function CatracaReportDocument({ data, logoDataUrl }: { data: CatracaRepo
           )}
         </View>
 
+        <Text style={styles.sectionTitle}>Lista de ocorrências</Text>
+        <Text style={styles.sectionSub}>Cada linha é uma pausa contada, para conferir com o relatório original da catraca</Text>
+        <View style={styles.table}>
+          <View style={styles.tableHeaderRow} fixed>
+            <Text style={[styles.tableHeaderCell, { width: "36%" }]}>Colaborador</Text>
+            <Text style={[styles.tableHeaderCell, { width: "10%" }]}>Dia</Text>
+            <Text style={[styles.tableHeaderCell, { width: "16%" }]}>Tipo</Text>
+            <Text style={[styles.tableHeaderCell, { width: "9%" }]}>Saiu</Text>
+            <Text style={[styles.tableHeaderCell, { width: "9%" }]}>Voltou</Text>
+            <Text style={[styles.tableHeaderCell, { width: "10%" }]}>Pausa</Text>
+            <Text style={[styles.tableHeaderCell, { width: "10%" }]}>Contado</Text>
+          </View>
+          {occurrences.map((o, i) => (
+            <View key={i} wrap={false} style={i % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow}>
+              <Text style={[styles.cell, { width: "36%" }]}>{o.name}</Text>
+              <Text style={[styles.cell, { width: "10%" }]}>{DAY_FMT.format(o.entrada)}</Text>
+              <Text style={[styles.cell, { width: "16%" }]}>{o.kind === "almoco" ? "Almoço" : "Outro horário"}</Text>
+              <Text style={[styles.cell, { width: "9%" }]}>{TIME_FMT.format(o.entrada)}</Text>
+              <Text style={[styles.cell, { width: "9%" }]}>{TIME_FMT.format(o.saida)}</Text>
+              <Text style={[styles.cell, { width: "10%" }]}>{o.rawMinutes}min</Text>
+              <Text style={[styles.cell, { width: "10%", fontWeight: 700 }]}>{o.minutesOut}min</Text>
+            </View>
+          ))}
+        </View>
+
         <Text style={styles.footer}>
-          Regra de cálculo: só contam pares Entrada→Saída consecutivos no mesmo dia; retornos entre 11h00 e 12h42 (janela de
-          almoço) são descartados por completo; do tempo restante, só o que ultrapassa 70 minutos é contado, descontando 60
-          minutos de tolerância. &quot;Setor&quot; usa a área do centro de custo principal do colaborador; &quot;Detalhe&quot;
-          usa o setor secundário quando cadastrado. Colaboradores sem nenhum registro de catraca no período não aparecem
-          neste relatório.
+          Regra de cálculo (horário de Fortaleza): cada saída do posto é ligada à volta seguinte no mesmo dia. Almoço é a pausa
+          iniciada entre 10h30 e 12h42 e dura 72 minutos (turmas 11h00–12h12 e 11h30–12h42); até 77 minutos não conta, acima
+          disso conta tudo o que passou de 72. Em outros horários, só conta pausa acima de 70 minutos, descontando 60. Pausas
+          iniciadas antes das 10h30 com volta entre 11h00 e 12h42 não são contadas. Minutos arredondados.
         </Text>
       </Page>
     </Document>

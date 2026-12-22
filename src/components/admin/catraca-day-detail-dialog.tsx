@@ -21,7 +21,7 @@ import { getCatracaDayDetail, deleteTurnstileEvent, type CatracaDayDetail } from
 
 const STATUS_LABEL: Record<string, { label: string; variant: "success" | "warning" | "outline" | "danger" }> = {
   contado: { label: "Contado", variant: "success" },
-  almoco_ignorado: { label: "Almoço (ignorado)", variant: "outline" },
+  almoco_ignorado: { label: "Almoço (dentro do tempo)", variant: "outline" },
   abaixo_do_limite: { label: "Pausa curta (ignorado)", variant: "outline" },
   sem_par: { label: "Evento avulso, sem par", variant: "danger" },
 };

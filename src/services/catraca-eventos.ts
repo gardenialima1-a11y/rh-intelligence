@@ -20,7 +20,7 @@ interface CandidatePairRow {
  *
  * As regras de negócio (janela de almoço, tolerância de 60min) continuam
  * todas em src/lib/analytics/turnstile.ts: esta função devolve as batidas no
- * mesmo formato de antes. Pares de até 70min nunca eram contados, então
+ * mesmo formato de antes. Pares de até 70min nunca são contados (o almoço só conta acima de 77min), então
  * descartá-los no banco não muda nenhum resultado. Se o limite de 70min
  * mudar lá, mude aqui também. O "- 3 hours" da consulta é o fuso de
  * Fortaleza (ver turnstile-timezone.ts).

@@ -61,6 +61,7 @@ export function ReportHeader({
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "America/Fortaleza",
   }).format(new Date());
 
   return (
