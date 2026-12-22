@@ -18,6 +18,9 @@ import { buildCatracaAttentionPoints } from "@/lib/analytics/catraca-insight";
 import { getCatracaKpis, getCatracaRanking, getCatracaByUnit, getCatracaBySecondarySector, getCatracaTable } from "@/services/catraca";
 import { getCatracaHistorico } from "@/services/catraca-historico";
 
+// Mesmo limite já usado em Absenteísmo e SST.
+export const maxDuration = 60;
+
 export default async function CatracaPage({
   searchParams,
 }: {

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { fetchCandidateTurnstileEvents } from "@/services/catraca-eventos";
 import { pairTurnstileGapsByDay } from "@/lib/analytics/turnstile";
 
 export interface HistoricoRow {
@@ -25,10 +26,7 @@ export interface HistoricoResult {
 export async function getCatracaHistorico(): Promise<HistoricoResult> {
   const [summaries, events] = await Promise.all([
     prisma.turnstileDailySummary.findMany({ orderBy: { date: "asc" } }),
-    prisma.turnstileEvent.findMany({
-      select: { employeeId: true, timestamp: true, direction: true },
-      orderBy: { timestamp: "asc" },
-    }),
+    fetchCandidateTurnstileEvents(),
   ]);
 
   if (summaries.length === 0 && events.length === 0) return { dates: [], rows: [] };
@@ -45,9 +43,7 @@ export async function getCatracaHistorico(): Promise<HistoricoResult> {
     byKey.set(key, entry);
   }
 
-  const dailyFromEvents = pairTurnstileGapsByDay(
-    events.map((e) => ({ employeeId: e.employeeId, timestamp: e.timestamp, direction: e.direction }))
-  );
+  const dailyFromEvents = pairTurnstileGapsByDay(events);
 
   if (dailyFromEvents.length > 0) {
     const employeeIds = Array.from(new Set(dailyFromEvents.map((d) => d.employeeId)));

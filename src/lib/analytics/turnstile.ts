@@ -1,3 +1,5 @@
+import { fortalezaCalendarDate, fortalezaDayKey, fortalezaMinutesOfDay } from "@/lib/analytics/turnstile-timezone";
+
 export interface TurnstileEventLike {
   employeeId: string;
   timestamp: Date;
@@ -5,16 +7,12 @@ export interface TurnstileEventLike {
 }
 
 // Almoço: qualquer volta ("Saída" — reentrada na fábrica) dentro dessa janela
-// não conta como tempo fora do posto, seja qual for a duração.
+// não conta como tempo fora do posto, seja qual for a duração. Horário de Fortaleza.
 const LUNCH_START_MIN = 11 * 60; // 11:00
 const LUNCH_END_MIN = 12 * 60 + 42; // 12:42
 
-function minutesOfDay(d: Date): number {
-  return d.getHours() * 60 + d.getMinutes();
-}
-
 function isReturnDuringLunch(d: Date): boolean {
-  const m = minutesOfDay(d);
+  const m = fortalezaMinutesOfDay(d);
   return m >= LUNCH_START_MIN && m <= LUNCH_END_MIN;
 }
 
@@ -66,11 +64,9 @@ function computeDayMinutesOut(sorted: TurnstileEventLike[]): { minutesOut: numbe
  * somar tudo num único total) — usado na comparação histórica por dia.
  */
 export function pairTurnstileGapsByDay(events: TurnstileEventLike[]): DailyMinutesOut[] {
-  const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-
   const byEmployeeDay = new Map<string, TurnstileEventLike[]>();
   for (const ev of events) {
-    const key = `${ev.employeeId}__${dayKey(ev.timestamp)}`;
+    const key = `${ev.employeeId}__${fortalezaDayKey(ev.timestamp)}`;
     const list = byEmployeeDay.get(key) ?? [];
     list.push(ev);
     byEmployeeDay.set(key, list);
@@ -85,7 +81,7 @@ export function pairTurnstileGapsByDay(events: TurnstileEventLike[]): DailyMinut
 
     if (minutesOut > 0) {
       const d = sorted[0].timestamp;
-      results.push({ employeeId, date: new Date(d.getFullYear(), d.getMonth(), d.getDate()), minutesOut: Math.round(minutesOut) });
+      results.push({ employeeId, date: fortalezaCalendarDate(d), minutesOut: Math.round(minutesOut) });
     }
   }
 
@@ -146,11 +142,9 @@ export function explainDayPairs(events: TurnstileEventLike[]): PairExplanation[]
 }
 
 export function pairTurnstileGaps(events: TurnstileEventLike[]): Map<string, { minutesOut: number; occurrences: number }> {
-  const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-
   const byEmployeeDay = new Map<string, TurnstileEventLike[]>();
   for (const ev of events) {
-    const key = `${ev.employeeId}__${dayKey(ev.timestamp)}`;
+    const key = `${ev.employeeId}__${fortalezaDayKey(ev.timestamp)}`;
     const list = byEmployeeDay.get(key) ?? [];
     list.push(ev);
     byEmployeeDay.set(key, list);
@@ -193,11 +187,9 @@ export interface CountedPairDetail {
  * essas ocorrências se concentram (ex.: relatório gerencial da Catraca).
  */
 export function pairTurnstileGapsDetailed(events: TurnstileEventLike[]): CountedPairDetail[] {
-  const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-
   const byEmployeeDay = new Map<string, TurnstileEventLike[]>();
   for (const ev of events) {
-    const key = `${ev.employeeId}__${dayKey(ev.timestamp)}`;
+    const key = `${ev.employeeId}__${fortalezaDayKey(ev.timestamp)}`;
     const list = byEmployeeDay.get(key) ?? [];
     list.push(ev);
     byEmployeeDay.set(key, list);
@@ -218,7 +210,7 @@ export function pairTurnstileGapsDetailed(events: TurnstileEventLike[]): Counted
         if (diffMin > 70) {
           details.push({
             employeeId,
-            date: new Date(entrada.getFullYear(), entrada.getMonth(), entrada.getDate()),
+            date: fortalezaCalendarDate(entrada),
             entrada,
             saida,
             minutesOut: Math.round(diffMin - 60),

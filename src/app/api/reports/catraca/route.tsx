@@ -9,6 +9,8 @@ import { getCatracaReportData } from "@/services/catraca-report";
 // atenção da aba Executiva, mais horário de pico, distribuição por setor,
 // evolução mensal e ranking de colaboradores críticos) — pra anexar em
 // e-mail ou levar impresso pra reunião com a diretoria.
+export const maxDuration = 60;
+
 const ALLOWED_ROLES = ["ADMINISTRADOR", "RH", "DIRETORIA", "GESTOR"];
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

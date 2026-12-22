@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { pairTurnstileGaps, pairTurnstileGapsDetailed } from "@/lib/analytics/turnstile";
+import { fortalezaHour } from "@/lib/analytics/turnstile-timezone";
 
 // Lembrete do sentido da catraca (ver comentário grande em turnstile.ts):
 // "Entrada" = colaborador SAINDO do posto; "Saída" = colaborador VOLTANDO ao
@@ -9,7 +10,7 @@ import { pairTurnstileGaps, pairTurnstileGapsDetailed } from "@/lib/analytics/tu
 // quando é "Entrada" IMEDIATAMENTE seguida de "Saída" no array ordenado por
 // horário, então uma sequência Saída→Entrada nunca fecha par.
 function ev(employeeId: string, dateStr: string, direction: string) {
-  return { employeeId, direction, timestamp: new Date(dateStr) };
+  return { employeeId, direction, timestamp: new Date(`${dateStr}-03:00`) };
 }
 
 describe("pairTurnstileGaps", () => {
@@ -74,7 +75,7 @@ describe("pairTurnstileGapsDetailed", () => {
     ];
     const details = pairTurnstileGapsDetailed(events);
     expect(details).toHaveLength(2);
-    expect(details[0].entrada.toISOString()).toBe(new Date("2026-06-01T09:00:00").toISOString());
+    expect(details[0].entrada.toISOString()).toBe(new Date("2026-06-01T09:00:00-03:00").toISOString());
     expect(details[0].minutesOut).toBe(20);
     expect(details[1].minutesOut).toBe(30);
   });
@@ -98,7 +99,26 @@ describe("pairTurnstileGapsDetailed", () => {
     ];
     const details = pairTurnstileGapsDetailed(events);
     const byHour = new Map<number, number>();
-    for (const d of details) byHour.set(d.entrada.getHours(), (byHour.get(d.entrada.getHours()) ?? 0) + 1);
+    for (const d of details) byHour.set(fortalezaHour(d.entrada), (byHour.get(fortalezaHour(d.entrada)) ?? 0) + 1);
     expect(byHour.get(14)).toBe(2);
+  });
+});
+
+describe("horário de Fortaleza (independe do relógio do servidor)", () => {
+  it("ignora almoço longo com volta às 12h30", () => {
+    const events = [ev("A", "2026-06-01T11:00:00", "ENTRADA"), ev("A", "2026-06-01T12:30:00", "SAIDA")];
+    expect(pairTurnstileGaps(events).has("A")).toBe(false);
+  });
+
+  it("conta pausa longa com volta às 9h (antes era confundida com almoço)", () => {
+    const events = [ev("B", "2026-06-01T07:30:00", "ENTRADA"), ev("B", "2026-06-01T09:00:00", "SAIDA")];
+    expect(pairTurnstileGaps(events).get("B")?.minutesOut).toBe(30);
+  });
+
+  it("mantém no mesmo dia uma pausa que passa das 21h", () => {
+    const events = [ev("C", "2026-06-01T20:30:00", "ENTRADA"), ev("C", "2026-06-01T22:00:00", "SAIDA")];
+    const details = pairTurnstileGapsDetailed(events);
+    expect(details).toHaveLength(1);
+    expect(details[0].date.toISOString().slice(0, 10)).toBe("2026-06-01");
   });
 });

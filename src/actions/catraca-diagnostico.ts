@@ -37,9 +37,8 @@ export async function getCatracaDayDetail(
       return { success: false, error: "Nenhum colaborador encontrado com esse nome." };
     }
 
-    const day = new Date(dateStr + "T00:00:00");
-    const nextDay = new Date(day);
-    nextDay.setDate(nextDay.getDate() + 1);
+    const day = new Date(dateStr + "T00:00:00-03:00") /* dia no horário de Fortaleza */;
+    const nextDay = new Date(day.getTime() + 24 * 60 * 60 * 1000);
 
     const events = await prisma.turnstileEvent.findMany({
       where: { employeeId: employee.id, timestamp: { gte: day, lt: nextDay } },

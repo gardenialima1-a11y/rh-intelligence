@@ -1,5 +1,7 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { resolvePeriod } from "@/services/period";
+import { fetchCandidateTurnstileEvents } from "@/services/catraca-eventos";
 import { pairTurnstileGaps } from "@/lib/analytics/turnstile";
 import type { ExecutiveFilters } from "@/services/dashboard-executivo";
 
@@ -12,31 +14,28 @@ interface EmployeeMinutes {
   occurrences: number;
 }
 
-async function computeTimeOutside(filters: ExecutiveFilters): Promise<EmployeeMinutes[]> {
+// `cache` faz os cinco indicadores da tela (KPIs, ranking, unidade, setor e
+// tabela) compartilharem UMA única consulta por carregamento de página.
+const computeTimeOutside = cache(async (filters: ExecutiveFilters): Promise<EmployeeMinutes[]> => {
   const range = resolvePeriod(filters.period);
 
-  const events = await prisma.turnstileEvent.findMany({
-    where: {
-      timestamp: { gte: range.start, lte: range.end },
-      ...(filters.unitId ? { employee: { unitId: filters.unitId } } : {}),
-    },
-    include: {
-      employee: {
+  const events = await fetchCandidateTurnstileEvents({ start: range.start, end: range.end, unitId: filters.unitId });
+
+  const employeeIds = Array.from(new Set(events.map((e) => e.employeeId)));
+  const employees = employeeIds.length
+    ? await prisma.employee.findMany({
+        where: { id: { in: employeeIds } },
         select: { id: true, name: true, unit: { select: { name: true } }, secondaryCostCenter: { select: { name: true } } },
-      },
-    },
-    orderBy: { timestamp: "asc" },
-  });
+      })
+    : [];
 
   const employeeInfo = new Map<string, { name: string; unit: string; secondarySector: string | null }>();
-  for (const ev of events) {
-    if (!employeeInfo.has(ev.employeeId)) {
-      employeeInfo.set(ev.employeeId, {
-        name: ev.employee.name,
-        unit: ev.employee.unit.name,
-        secondarySector: ev.employee.secondaryCostCenter?.name ?? null,
-      });
-    }
+  for (const emp of employees) {
+    employeeInfo.set(emp.id, {
+      name: emp.name,
+      unit: emp.unit.name,
+      secondarySector: emp.secondaryCostCenter?.name ?? null,
+    });
   }
 
   const totals = pairTurnstileGaps(events);
@@ -56,7 +55,7 @@ async function computeTimeOutside(filters: ExecutiveFilters): Promise<EmployeeMi
   }
 
   return results.sort((a, b) => b.minutesOut - a.minutesOut);
-}
+});
 
 export async function getCatracaKpis(filters: ExecutiveFilters) {
   const data = await computeTimeOutside(filters);

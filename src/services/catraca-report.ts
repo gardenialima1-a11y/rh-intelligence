@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { resolvePeriod } from "@/services/period";
+import { fortalezaHour } from "@/lib/analytics/turnstile-timezone";
+import { fetchCandidateTurnstileEvents } from "@/services/catraca-eventos";
 import { pairTurnstileGaps, pairTurnstileGapsDetailed } from "@/lib/analytics/turnstile";
 import { buildCatracaAttentionPoints, type AttentionPoint } from "@/lib/analytics/catraca-insight";
 import { getCatracaHistorico } from "@/services/catraca-historico";
@@ -75,25 +77,10 @@ export interface CatracaReportData {
 export async function getCatracaReportData(filters: ExecutiveFilters): Promise<CatracaReportData> {
   const range = resolvePeriod(filters.period);
 
-  // Antes, cada evento vinha com os dados completos do funcionário (via
-  // `include`) — um funcionário com centenas de batidas no período trazia
-  // os mesmos dados de nome/unidade/centro de custo repetidos centenas de
-  // vezes, inflando muito o volume trafegado do banco (principal causa do
-  // consumo de network transfer do plano). Agora buscamos só os campos
-  // escalares do evento e, à parte, os dados de cada funcionário uma única
-  // vez por pessoa.
-  const events = await prisma.turnstileEvent.findMany({
-    where: {
-      timestamp: { gte: range.start, lte: range.end },
-      ...(filters.unitId ? { employee: { unitId: filters.unitId } } : {}),
-    },
-    select: {
-      employeeId: true,
-      timestamp: true,
-      direction: true,
-    },
-    orderBy: { timestamp: "asc" },
-  });
+  // O banco já devolve só as batidas que podem contar como tempo fora do
+  // posto (ver catraca-eventos.ts); os dados de cada funcionário são
+  // buscados à parte, uma única vez por pessoa.
+  const events = await fetchCandidateTurnstileEvents({ start: range.start, end: range.end, unitId: filters.unitId });
 
   const employeeIds = Array.from(new Set(events.map((e) => e.employeeId)));
 
@@ -124,13 +111,8 @@ export async function getCatracaReportData(filters: ExecutiveFilters): Promise<C
     });
   }
 
-  const eventLikes = events.map((e) => ({
-    employeeId: e.employeeId,
-    timestamp: e.timestamp,
-    direction: e.direction,
-  }));
-  const totals = pairTurnstileGaps(eventLikes);
-  const detailed = pairTurnstileGapsDetailed(eventLikes);
+  const totals = pairTurnstileGaps(events);
+  const detailed = pairTurnstileGapsDetailed(events);
 
   // ---- KPIs -----------------------------------------------------------
   let totalMinutes = 0;
@@ -147,10 +129,10 @@ export async function getCatracaReportData(filters: ExecutiveFilters): Promise<C
   // ---- Horário de pico (hora de saída do posto nas ocorrências contadas) --
   const hourMap = new Map<number, { occurrences: number; minutes: number }>();
   for (const d of detailed) {
-    const cur = hourMap.get(d.entrada.getHours()) ?? { occurrences: 0, minutes: 0 };
+    const cur = hourMap.get(fortalezaHour(d.entrada)) ?? { occurrences: 0, minutes: 0 };
     cur.occurrences += 1;
     cur.minutes += d.minutesOut;
-    hourMap.set(d.entrada.getHours(), cur);
+    hourMap.set(fortalezaHour(d.entrada), cur);
   }
   const hourly = Array.from(hourMap.entries())
     .sort(([a], [b]) => a - b)
@@ -182,7 +164,7 @@ export async function getCatracaReportData(filters: ExecutiveFilters): Promise<C
   // ---- Evolução mensal (normalizada por dia com leitura de catraca) ----
   const monthMap = new Map<string, { occurrences: number; minutes: number; days: Set<string> }>();
   for (const d of detailed) {
-    const key = `${d.date.getFullYear()}-${String(d.date.getMonth() + 1).padStart(2, "0")}`;
+    const key = d.date.toISOString().slice(0, 7);
     const cur = monthMap.get(key) ?? { occurrences: 0, minutes: 0, days: new Set<string>() };
     cur.occurrences += 1;
     cur.minutes += d.minutesOut;
